@@ -2,6 +2,7 @@ import { bookmarkManager } from './bookmarks.js';
 import { authGuard } from './auth-guard.js';
 import { adminAuth } from './admin-auth.js';
 import { dietaryPreference } from './dietary-preference.js';
+import { openRecipeView, normalizeMealDBRecipe } from './recipe-modal.js';
 // Uncomment the line below for Firebase debugging
 // import { testFirebaseConnection } from './firebase-test.js';
 // import './debug-bookmarks.js';
@@ -11,8 +12,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const allSliders = document.querySelectorAll('.meal-slider-container');
     const sliderContainer = document.getElementById('random-slider');
     const toastLoader = document.getElementById('toast-loader');
-    const recipeModal = document.getElementById('recipe-modal');
-    const modalContent = document.getElementById('modal-content');
     const searchTypeSelect = document.getElementById('search-type');
     const searchValueSelect = document.getElementById('search-value');
     const searchValueContainer = document.getElementById('filter-value-container');
@@ -40,10 +39,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const randomMealContainer = document.getElementById('random-meal-container');
     const randomMealContent = document.querySelector('.random-meal-content');
     const profileBtn = document.getElementById('profile-btn');
+    const unifiedSearchInput = document.getElementById('unified-search-input');
+    const unifiedSearchBtn = document.getElementById('unified-search-btn');
+    const spoonacularResultsContainer = document.getElementById('spoonacular-results-container');
+    const spoonacularResultsSlider = document.getElementById('spoonacular-results-slider');
 
 
     // --- State ---
     const API_BASE_URL = 'https://www.themealdb.com/api/json/v1/1/';
+    const SPOON_API_KEY = 'bda44531c6624863b3587ccfbcf3c093';
+    const SPOON_BASE_URL = 'https://api.spoonacular.com';
     let sliderIntervals = new Map();
     let pantryIngredients = [];
 
@@ -51,163 +56,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const toggleLoader = (show) => {
         toastLoader.classList.toggle('show', show);
-    };
-
-    // Format instructions with proper line breaks and step numbering
-    const formatInstructions = (instructions) => {
-        if (!instructions) return '';
-        
-        // Clean up the instructions text
-        let formatted = instructions
-            .replace(/\r\n/g, '\n')
-            .replace(/\n+/g, '\n')
-            .trim();
-        
-        // Split by numbered steps (1., 2., 3., etc.) or by sentences ending with periods
-        let steps = [];
-        
-        // First try to split by numbered steps
-        const numberedSteps = formatted.split(/(?=\d+\.)/);
-        
-        if (numberedSteps.length > 1) {
-            // Already has numbered steps
-            steps = numberedSteps.filter(step => step.trim().length > 0);
-        } else {
-            // Split by sentences and group into logical steps
-            const sentences = formatted.split(/(?<=\.)\s+/);
-            let currentStep = '';
-            
-            sentences.forEach((sentence, index) => {
-                currentStep += sentence.trim() + ' ';
-                
-                // Create a new step every 1-2 sentences or when we hit certain keywords
-                if (sentence.includes('minutes') || sentence.includes('until') || 
-                    sentence.includes('then') || sentence.includes('next') ||
-                    currentStep.length > 200 || index === sentences.length - 1) {
-                    if (currentStep.trim()) {
-                        steps.push(currentStep.trim());
-                        currentStep = '';
-                    }
-                }
-            });
-        }
-        
-        // Format each step with proper numbering and spacing
-        return steps.map((step, index) => {
-            const cleanStep = step.replace(/^\d+\.\s*/, '').trim();
-            return `<div class="instruction-step">
-                <span class="step-number">${index + 1}.</span>
-                <span class="step-text">${cleanStep}</span>
-            </div>`;
-        }).join('');
-    };
-
-    // Recipe analysis functions
-    const estimateCookingTime = (instructions, ingredients) => {
-        const instructionText = instructions.toLowerCase();
-        const ingredientCount = ingredients.length;
-        
-        // Keywords that suggest longer cooking times
-        const longCookingKeywords = ['bake', 'roast', 'slow cook', 'simmer', 'braise', 'marinate'];
-        const mediumCookingKeywords = ['fry', 'sauté', 'grill', 'steam', 'boil'];
-        const quickKeywords = ['mix', 'blend', 'toss', 'combine', 'serve'];
-        
-        // Check for time mentions in instructions
-        const timeMatches = instructionText.match(/(\d+)\s*(hour|hr|minute|min)/g);
-        if (timeMatches) {
-            const totalMinutes = timeMatches.reduce((total, match) => {
-                const num = parseInt(match);
-                const isHour = match.includes('hour') || match.includes('hr');
-                return total + (isHour ? num * 60 : num);
-            }, 0);
-            
-            if (totalMinutes > 60) return '1+ hours';
-            if (totalMinutes > 30) return '30-60 min';
-            return 'Under 30 min';
-        }
-        
-        // Estimate based on keywords and complexity
-        const hasLongKeywords = longCookingKeywords.some(keyword => instructionText.includes(keyword));
-        const hasMediumKeywords = mediumCookingKeywords.some(keyword => instructionText.includes(keyword));
-        
-        if (hasLongKeywords || ingredientCount > 12) return '1+ hours';
-        if (hasMediumKeywords || ingredientCount > 8) return '30-60 min';
-        return 'Under 30 min';
-    };
-
-    const estimateDifficulty = (instructions, ingredients) => {
-        const instructionText = instructions.toLowerCase();
-        const ingredientCount = ingredients.length;
-        const instructionLength = instructions.split('.').length;
-        
-        // Complex cooking techniques
-        const expertKeywords = ['tempering', 'flambé', 'confit', 'sous vide', 'julienne', 'brunoise', 'chiffonade'];
-        const intermediateKeywords = ['sauté', 'braise', 'reduce', 'emulsify', 'fold', 'whisk', 'knead'];
-        const beginnerKeywords = ['mix', 'combine', 'toss', 'serve', 'heat', 'warm'];
-        
-        const hasExpertKeywords = expertKeywords.some(keyword => instructionText.includes(keyword));
-        const hasIntermediateKeywords = intermediateKeywords.some(keyword => instructionText.includes(keyword));
-        
-        if (hasExpertKeywords || ingredientCount > 15 || instructionLength > 10) return 'Expert';
-        if (hasIntermediateKeywords || ingredientCount > 8 || instructionLength > 6) return 'Intermediate';
-        return 'Beginner';
-    };
-
-    const estimateCalories = (ingredients, category) => {
-        // Base calories by category
-        const categoryCalories = {
-            'Dessert': 450,
-            'Beef': 520,
-            'Pork': 480,
-            'Seafood': 320,
-            'Chicken': 380,
-            'Vegetarian': 280,
-            'Vegan': 260,
-            'Pasta': 420,
-            'Side': 180
-        };
-        
-        let baseCalories = categoryCalories[category] || 350;
-        
-        // Adjust based on ingredients
-        const highCalorieIngredients = ['butter', 'oil', 'cream', 'cheese', 'nuts', 'chocolate'];
-        const lowCalorieIngredients = ['vegetables', 'herbs', 'spices', 'lettuce', 'spinach'];
-        
-        const ingredientText = ingredients.map(ing => ing.name.toLowerCase()).join(' ');
-        
-        const highCalCount = highCalorieIngredients.filter(ing => ingredientText.includes(ing)).length;
-        const lowCalCount = lowCalorieIngredients.filter(ing => ingredientText.includes(ing)).length;
-        
-        baseCalories += (highCalCount * 50) - (lowCalCount * 30);
-        
-        // Return range
-        const lower = Math.max(150, baseCalories - 80);
-        const upper = baseCalories + 80;
-        
-        return `${lower}-${upper} cal`;
-    };
-
-    const getCuisineFlag = (area) => {
-        const flags = {
-            'Italian': '🇮🇹',
-            'Mexican': '🇲🇽',
-            'Chinese': '🇨🇳',
-            'Indian': '🇮🇳',
-            'French': '🇫🇷',
-            'Japanese': '🇯🇵',
-            'Thai': '🇹🇭',
-            'Greek': '🇬🇷',
-            'Spanish': '🇪🇸',
-            'American': '🇺🇸',
-            'British': '🇬🇧',
-            'Turkish': '🇹🇷',
-            'Moroccan': '🇲🇦',
-            'Lebanese': '🇱🇧',
-            'Russian': '🇷🇺',
-            'Korean': '🇰🇷',
-            'Vietnamese': '🇻🇳'
-        };
-        return flags[area] || '🌍';
     };
 
     // Seasonal content functions
@@ -488,108 +336,22 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const displayRecipeModal = (meal) => {
-        const ingredients = [];
-        for (let i = 1; i <= 20; i++) {
-            const ingredient = meal[`strIngredient${i}`];
-            const measure = meal[`strMeasure${i}`];
-            if (ingredient && ingredient.trim()) {
-                ingredients.push({ name: ingredient, amount: measure });
-            } else {
-                break;
-            }
-        }
-        const ingredientsHtml = ingredients.map(ing => `<li><span class="ingredient-name">${ing.name}</span><span class="ingredient-amount">${ing.amount || 'As needed'}</span></li>`).join('');
-        
-        // Calculate recipe details
-        const cookingTime = estimateCookingTime(meal.strInstructions, ingredients);
-        const difficulty = estimateDifficulty(meal.strInstructions, ingredients);
-        const calories = estimateCalories(ingredients, meal.strCategory);
-        const cuisineFlag = getCuisineFlag(meal.strArea);
-        
-        const isBookmarked = bookmarkManager.isBookmarked(meal.idMeal);
-        
-        modalContent.innerHTML = `
-            <div class="recipe-primary-content">
-                <button class="close-modal-btn" id="close-modal-btn">&times;</button>
-                <img src="${meal.strMealThumb}" alt="${meal.strMeal}" class="recipe-image">
-                <div class="recipe-tags">
-                    ${meal.strCategory ? `<span><i class="fa fa-utensils"></i> ${meal.strCategory}</span>` : ''}
-                    ${meal.strArea ? `<span><i class="fa fa-globe"></i> ${cuisineFlag} ${meal.strArea}</span>` : ''}
-                </div>
-                <div class="recipe-details">
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-clock-o"></i>
-                        <span class="detail-label">Cook Time</span>
-                        <span class="detail-value">${cookingTime}</span>
-                    </div>
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-signal"></i>
-                        <span class="detail-label">Difficulty</span>
-                        <span class="detail-value difficulty-${difficulty.toLowerCase()}">${difficulty}</span>
-                    </div>
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-fire"></i>
-                        <span class="detail-label">Calories</span>
-                        <span class="detail-value">${calories}</span>
-                    </div>
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-users"></i>
-                        <span class="detail-label">Servings</span>
-                        <span class="detail-value">4-6</span>
-                    </div>
-                </div>
-                <div class="recipe-actions">
-                    <button class="bookmark-btn modal-bookmark ${isBookmarked ? 'bookmarked' : ''}" data-meal-id="${meal.idMeal}" title="${isBookmarked ? 'Remove from bookmarks' : 'Add to bookmarks'}">
-                        <i class="fa fa-heart${isBookmarked ? '' : '-o'}"></i> ${isBookmarked ? 'Bookmarked' : 'Bookmark'}
-                    </button>
-                    ${meal.strYoutube ? `<a href="${meal.strYoutube}" target="_blank" class="recipe-video-btn"><i class="fa fa-youtube-play"></i> Watch Video</a>` : ''}
-                </div>
-            </div>
-            <div class="recipe-secondary-content">
-                <h2 class="recipe-title">${meal.strMeal}</h2>
-                <h3 class="recipe-section-title"><i class="fa fa-list"></i> Ingredients</h3>
-                <ul class="recipe-ingredients-list">${ingredientsHtml}</ul>
-            </div>
-            <div class="recipe-instructions-section">
-                <h3 class="recipe-section-title"><i class="fa fa-book"></i> Instructions</h3>
-                <div class="recipe-instructions-text">${formatInstructions(meal.strInstructions)}</div>
-            </div>`;
-
-        // Add bookmark button handler for modal
-        const modalBookmarkBtn = modalContent.querySelector('.modal-bookmark');
-        modalBookmarkBtn.addEventListener('click', async () => {
-            const btn = modalBookmarkBtn;
-            const originalText = btn.innerHTML;
-            btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Processing...';
-            btn.disabled = true;
-            
-            try {
-                if (bookmarkManager.isBookmarked(meal.idMeal)) {
-                    await bookmarkManager.removeBookmark(meal.idMeal);
-                    btn.classList.remove('bookmarked');
-                    btn.innerHTML = '<i class="fa fa-heart-o"></i> Bookmark';
-                    btn.title = 'Add to bookmarks';
-                } else {
-                    await bookmarkManager.addBookmark(meal.idMeal, meal);
-                    btn.classList.add('bookmarked');
-                    btn.innerHTML = '<i class="fa fa-heart"></i> Bookmarked';
-                    btn.title = 'Remove from bookmarks';
+        const recipeData = normalizeMealDBRecipe(meal, {
+            isBookmarked: bookmarkManager.isBookmarked(meal.idMeal),
+            onToggleBookmark: async () => {
+                try {
+                    if (bookmarkManager.isBookmarked(meal.idMeal)) {
+                        await bookmarkManager.removeBookmark(meal.idMeal);
+                    } else {
+                        await bookmarkManager.addBookmark(meal.idMeal, meal);
+                    }
+                } catch (error) {
+                    console.error('Bookmark operation failed:', error);
                 }
-            } catch (error) {
-                btn.innerHTML = originalText;
-                console.error('Bookmark operation failed:', error);
-            } finally {
-                btn.disabled = false;
+                return bookmarkManager.isBookmarked(meal.idMeal);
             }
         });
-        recipeModal.classList.add('show');
-        document.body.style.overflow = 'hidden';
-        document.getElementById('close-modal-btn').addEventListener('click', closeModal);
-    };
-
-    const closeModal = () => {
-        recipeModal.classList.remove('show');
-        document.body.style.overflow = 'auto';
+        openRecipeView(recipeData);
     };
 
     const hideAllDynamicSections = () => {
@@ -766,6 +528,83 @@ document.addEventListener('DOMContentLoaded', () => {
         finally { toggleLoader(false); }
     };
 
+    // --- Unified Search (MealDB + Spoonacular) ---
+    const handleUnifiedSearch = async () => {
+        const term = unifiedSearchInput.value.trim();
+        if (!term) return;
+
+        allSliders.forEach(stopSliderAnimation);
+        hideAllDynamicSections();
+        toggleLoader(true);
+
+        // Show MealDB results section with skeleton
+        showSkeletonLoader(manualSearchSlider, 8);
+        manualSearchContainer.classList.remove('hidden');
+        manualSearchContainer.scrollIntoView({ behavior: 'smooth' });
+
+        // Show Spoonacular results section with skeleton
+        if (spoonacularResultsContainer && spoonacularResultsSlider) {
+            showSkeletonLoader(spoonacularResultsSlider, 8);
+            spoonacularResultsContainer.classList.remove('hidden');
+        }
+
+        // Run both searches concurrently
+        const [mealResult, spoonResult] = await Promise.allSettled([
+            fetch(`${API_BASE_URL}search.php?s=${encodeURIComponent(term)}`).then(r => r.json()),
+            fetch(`${SPOON_BASE_URL}/recipes/complexSearch?query=${encodeURIComponent(term)}&number=15&apiKey=${SPOON_API_KEY}`)
+                .then(r => r.json())
+                .then(data => {
+                    const results = data.results || [];
+                    // Upgrade to high-quality images
+                    return results.map(r => ({
+                        ...r,
+                        image: r.image ? r.image.replace('-312x231.', '-636x393.') : r.image
+                    }));
+                })
+        ]);
+
+        toggleLoader(false);
+
+        // Populate MealDB results
+        if (mealResult.status === 'fulfilled' && mealResult.value.meals) {
+            const shuffled = shuffleArray(mealResult.value.meals);
+            displayRecipesInSlider(shuffled, manualSearchSlider);
+        } else {
+            manualSearchSlider.innerHTML = `<p class="error-message">No MealDB results for "${term}".</p>`;
+            manualSearchSlider.style.opacity = '1';
+        }
+
+        // Populate Spoonacular results
+        if (spoonacularResultsContainer && spoonacularResultsSlider) {
+            if (spoonResult.status === 'fulfilled' && spoonResult.value.length > 0) {
+                spoonacularResultsSlider.innerHTML = '';
+                spoonResult.value.forEach(recipe => {
+                    const card = document.createElement('div');
+                    card.className = 'meal-card';
+                    card.dataset.spoonacularId = String(recipe.id);
+                    card.innerHTML = `
+                        <img src="${recipe.image}" alt="${recipe.title}" class="meal-card-background" loading="lazy">
+                        <div class="meal-card-overlay">
+                            <div class="meal-card-info">
+                                <h3 class="meal-card-title">${recipe.title}</h3>
+                                <span class="meal-card-cta">View Recipe</span>
+                            </div>
+                        </div>
+                    `;
+                    card.addEventListener('click', () => {
+                        // Dispatch a custom event that spoonacular.js listens to
+                        document.dispatchEvent(new CustomEvent('openSpoonacularRecipe', { detail: { id: recipe.id } }));
+                    });
+                    spoonacularResultsSlider.appendChild(card);
+                });
+                setTimeout(() => spoonacularResultsSlider.classList.add('loaded'), 100);
+            } else {
+                spoonacularResultsSlider.innerHTML = `<p class="error-message">No Spoonacular results for "${term}".</p>`;
+                spoonacularResultsSlider.style.opacity = '1';
+            }
+        }
+    };
+
     // --- Event Listeners & Initial Load ---
     const initializePage = async () => {
         toggleLoader(true);
@@ -873,6 +712,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     randomMealBtn.addEventListener('click', handleRandomMeal);
+    unifiedSearchBtn.addEventListener('click', handleUnifiedSearch);
+    unifiedSearchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); handleUnifiedSearch(); }
+    });
     pantrySearchBtn.addEventListener('click', openPantryModal);
     closePantryModalBtn.addEventListener('click', closePantryModal);
     addIngredientBtn.addEventListener('click', addIngredient);
@@ -883,11 +726,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     pantryModal.addEventListener('click', (e) => { if (e.target === pantryModal) closePantryModal(); });
-    recipeModal.addEventListener('click', (e) => { if (e.target === recipeModal) closeModal(); });
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            if (recipeModal.classList.contains('show')) closeModal();
             if (pantryModal.classList.contains('show')) closePantryModal();
         }
     });

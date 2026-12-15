@@ -1,6 +1,7 @@
 // ================= Profile Page Module =================
 import { auth } from './firebase-config.js';
 import { bookmarkManager } from './bookmarks.js';
+import { openRecipeView, closeRecipeView, normalizeMealDBRecipe } from './recipe-modal.js';
 import { onAuthStateChanged, updateProfile } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -17,8 +18,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const confirmClearBtn = document.getElementById('confirm-clear');
     const cancelClearBtn = document.getElementById('cancel-clear');
     const backToHomeBtn = document.getElementById('back-to-home-btn');
-    const recipeModal = document.getElementById('recipe-modal');
-    const modalContent = document.getElementById('modal-content');
     
     // Edit Name Elements
     const editNameBtn = document.getElementById('edit-name-btn');
@@ -32,132 +31,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // State
     let userBookmarks = [];
-
-    // Format instructions with proper line breaks and step numbering
-    const formatInstructions = (instructions) => {
-        if (!instructions) return '';
-        
-        // Clean up the instructions text
-        let formatted = instructions
-            .replace(/\r\n/g, '\n')
-            .replace(/\n+/g, '\n')
-            .trim();
-        
-        // Split by numbered steps (1., 2., 3., etc.) or by sentences ending with periods
-        let steps = [];
-        
-        // First try to split by numbered steps
-        const numberedSteps = formatted.split(/(?=\d+\.)/);
-        
-        if (numberedSteps.length > 1) {
-            // Already has numbered steps
-            steps = numberedSteps.filter(step => step.trim().length > 0);
-        } else {
-            // Split by sentences and group into logical steps
-            const sentences = formatted.split(/(?<=\.)\s+/);
-            let currentStep = '';
-            
-            sentences.forEach((sentence, index) => {
-                currentStep += sentence.trim() + ' ';
-                
-                // Create a new step every 1-2 sentences or when we hit certain keywords
-                if (sentence.includes('minutes') || sentence.includes('until') || 
-                    sentence.includes('then') || sentence.includes('next') ||
-                    currentStep.length > 200 || index === sentences.length - 1) {
-                    if (currentStep.trim()) {
-                        steps.push(currentStep.trim());
-                        currentStep = '';
-                    }
-                }
-            });
-        }
-        
-        // Format each step with proper numbering and spacing
-        return steps.map((step, index) => {
-            const cleanStep = step.replace(/^\d+\.\s*/, '').trim();
-            return `<div class="instruction-step">
-                <span class="step-number">${index + 1}.</span>
-                <span class="step-text">${cleanStep}</span>
-            </div>`;
-        }).join('');
-    };
-
-    // Recipe analysis functions (same as app.js)
-    const estimateCookingTime = (instructions, ingredients) => {
-        const instructionText = instructions.toLowerCase();
-        const ingredientCount = ingredients.length;
-        
-        const longCookingKeywords = ['bake', 'roast', 'slow cook', 'simmer', 'braise', 'marinate'];
-        const mediumCookingKeywords = ['fry', 'sauté', 'grill', 'steam', 'boil'];
-        
-        const timeMatches = instructionText.match(/(\d+)\s*(hour|hr|minute|min)/g);
-        if (timeMatches) {
-            const totalMinutes = timeMatches.reduce((total, match) => {
-                const num = parseInt(match);
-                const isHour = match.includes('hour') || match.includes('hr');
-                return total + (isHour ? num * 60 : num);
-            }, 0);
-            
-            if (totalMinutes > 60) return '1+ hours';
-            if (totalMinutes > 30) return '30-60 min';
-            return 'Under 30 min';
-        }
-        
-        const hasLongKeywords = longCookingKeywords.some(keyword => instructionText.includes(keyword));
-        const hasMediumKeywords = mediumCookingKeywords.some(keyword => instructionText.includes(keyword));
-        
-        if (hasLongKeywords || ingredientCount > 12) return '1+ hours';
-        if (hasMediumKeywords || ingredientCount > 8) return '30-60 min';
-        return 'Under 30 min';
-    };
-
-    const estimateDifficulty = (instructions, ingredients) => {
-        const instructionText = instructions.toLowerCase();
-        const ingredientCount = ingredients.length;
-        const instructionLength = instructions.split('.').length;
-        
-        const expertKeywords = ['tempering', 'flambé', 'confit', 'sous vide', 'julienne', 'brunoise', 'chiffonade'];
-        const intermediateKeywords = ['sauté', 'braise', 'reduce', 'emulsify', 'fold', 'whisk', 'knead'];
-        
-        const hasExpertKeywords = expertKeywords.some(keyword => instructionText.includes(keyword));
-        const hasIntermediateKeywords = intermediateKeywords.some(keyword => instructionText.includes(keyword));
-        
-        if (hasExpertKeywords || ingredientCount > 15 || instructionLength > 10) return 'Expert';
-        if (hasIntermediateKeywords || ingredientCount > 8 || instructionLength > 6) return 'Intermediate';
-        return 'Beginner';
-    };
-
-    const estimateCalories = (ingredients, category) => {
-        const categoryCalories = {
-            'Dessert': 450, 'Beef': 520, 'Pork': 480, 'Seafood': 320,
-            'Chicken': 380, 'Vegetarian': 280, 'Vegan': 260, 'Pasta': 420, 'Side': 180
-        };
-        
-        let baseCalories = categoryCalories[category] || 350;
-        const ingredientText = ingredients.map(ing => ing.name.toLowerCase()).join(' ');
-        
-        const highCalorieIngredients = ['butter', 'oil', 'cream', 'cheese', 'nuts', 'chocolate'];
-        const lowCalorieIngredients = ['vegetables', 'herbs', 'spices', 'lettuce', 'spinach'];
-        
-        const highCalCount = highCalorieIngredients.filter(ing => ingredientText.includes(ing)).length;
-        const lowCalCount = lowCalorieIngredients.filter(ing => ingredientText.includes(ing)).length;
-        
-        baseCalories += (highCalCount * 50) - (lowCalCount * 30);
-        const lower = Math.max(150, baseCalories - 80);
-        const upper = baseCalories + 80;
-        
-        return `${lower}-${upper} cal`;
-    };
-
-    const getCuisineFlag = (area) => {
-        const flags = {
-            'Italian': '🇮🇹', 'Mexican': '🇲🇽', 'Chinese': '🇨🇳', 'Indian': '🇮🇳',
-            'French': '🇫🇷', 'Japanese': '🇯🇵', 'Thai': '🇹🇭', 'Greek': '🇬🇷',
-            'Spanish': '🇪🇸', 'American': '🇺🇸', 'British': '🇬🇧', 'Turkish': '🇹🇷',
-            'Moroccan': '🇲🇦', 'Lebanese': '🇱🇧', 'Russian': '🇷🇺', 'Korean': '🇰🇷', 'Vietnamese': '🇻🇳'
-        };
-        return flags[area] || '🌍';
-    };
 
     // Initialize page
     const initializePage = () => {
@@ -321,94 +194,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // Display recipe modal (similar to main page)
+    // Display recipe modal (unified with main page)
     const displayRecipeModal = (meal) => {
-        const ingredients = [];
-        for (let i = 1; i <= 20; i++) {
-            const ingredient = meal[`strIngredient${i}`];
-            const measure = meal[`strMeasure${i}`];
-            if (ingredient && ingredient.trim()) {
-                ingredients.push({ name: ingredient, amount: measure });
-            } else {
-                break;
+        const recipeData = normalizeMealDBRecipe(meal, {
+            isBookmarked: true,
+            onToggleBookmark: async () => {
+                await bookmarkManager.removeBookmark(meal.idMeal);
+                closeRecipeView();
+                await loadUserBookmarks();
+                return false;
             }
-        }
-        
-        const ingredientsHtml = ingredients.map(ing => 
-            `<li><span class="ingredient-name">${ing.name}</span><span class="ingredient-amount">${ing.amount || 'As needed'}</span></li>`
-        ).join('');
-        
-        // Calculate recipe details
-        const cookingTime = estimateCookingTime(meal.strInstructions, ingredients);
-        const difficulty = estimateDifficulty(meal.strInstructions, ingredients);
-        const calories = estimateCalories(ingredients, meal.strCategory);
-        const cuisineFlag = getCuisineFlag(meal.strArea);
-        
-        modalContent.innerHTML = `
-            <div class="recipe-primary-content">
-                <button class="close-modal-btn" id="close-modal-btn">&times;</button>
-                <img src="${meal.strMealThumb}" alt="${meal.strMeal}" class="recipe-image">
-                <div class="recipe-tags">
-                    ${meal.strCategory ? `<span><i class="fa fa-utensils"></i> ${meal.strCategory}</span>` : ''}
-                    ${meal.strArea ? `<span><i class="fa fa-globe"></i> ${cuisineFlag} ${meal.strArea}</span>` : ''}
-                </div>
-                <div class="recipe-details">
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-clock-o"></i>
-                        <span class="detail-label">Cook Time</span>
-                        <span class="detail-value">${cookingTime}</span>
-                    </div>
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-signal"></i>
-                        <span class="detail-label">Difficulty</span>
-                        <span class="detail-value difficulty-${difficulty.toLowerCase()}">${difficulty}</span>
-                    </div>
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-fire"></i>
-                        <span class="detail-label">Calories</span>
-                        <span class="detail-value">${calories}</span>
-                    </div>
-                    <div class="recipe-detail-item">
-                        <i class="fa fa-users"></i>
-                        <span class="detail-label">Servings</span>
-                        <span class="detail-value">4-6</span>
-                    </div>
-                </div>
-                <div class="recipe-actions">
-                    <button class="bookmark-btn modal-bookmark bookmarked" data-meal-id="${meal.idMeal}" title="Remove from bookmarks">
-                        <i class="fa fa-heart"></i> Remove Bookmark
-                    </button>
-                    ${meal.strYoutube ? `<a href="${meal.strYoutube}" target="_blank" class="recipe-video-btn"><i class="fa fa-youtube-play"></i> Watch Video</a>` : ''}
-                </div>
-            </div>
-            <div class="recipe-secondary-content">
-                <h2 class="recipe-title">${meal.strMeal}</h2>
-                <h3 class="recipe-section-title"><i class="fa fa-list"></i> Ingredients</h3>
-                <ul class="recipe-ingredients-list">${ingredientsHtml}</ul>
-            </div>
-            <div class="recipe-instructions-section">
-                <h3 class="recipe-section-title"><i class="fa fa-book"></i> Instructions</h3>
-                <div class="recipe-instructions-text">${formatInstructions(meal.strInstructions)}</div>
-            </div>
-        `;
-        
-        // Add bookmark button handler for modal
-        const modalBookmarkBtn = modalContent.querySelector('.modal-bookmark');
-        modalBookmarkBtn.addEventListener('click', async () => {
-            await bookmarkManager.removeBookmark(meal.idMeal);
-            closeModal();
-            await loadUserBookmarks(); // Refresh the display
         });
-        
-        recipeModal.classList.add('show');
-        document.body.style.overflow = 'hidden';
-        document.getElementById('close-modal-btn').addEventListener('click', closeModal);
-    };
-
-    // Close recipe modal
-    const closeModal = () => {
-        recipeModal.classList.remove('show');
-        document.body.style.overflow = 'auto';
+        openRecipeView(recipeData);
     };
 
     // Show/hide loader
@@ -508,10 +305,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Modal event listeners
-    recipeModal.addEventListener('click', (e) => {
-        if (e.target === recipeModal) closeModal();
-    });
-    
     confirmationModal.addEventListener('click', (e) => {
         if (e.target === confirmationModal) hideConfirmationModal();
     });
@@ -523,7 +316,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // Keyboard event listeners
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            if (recipeModal.classList.contains('show')) closeModal();
             if (confirmationModal.classList.contains('show')) hideConfirmationModal();
             if (editNameModal.classList.contains('show')) hideEditNameModal();
         }

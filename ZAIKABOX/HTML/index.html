@@ -66,6 +66,10 @@
         <div class="search-content">
             <button id="single-random-meal">Generate Random Recipe</button>
             <button id="pantry-search-btn"><i class="fa fa-shopping-basket"></i> What's in my Fridge</button>
+            <div class="unified-search-wrapper">
+                <input type="text" id="unified-search-input" placeholder="Search all recipes..." />
+                <button id="unified-search-btn"><i class="fa fa-search"></i></button>
+            </div>
             <div class="filter-step">
                 <select id="search-type">
                     <option value="">Filter by Type...</option>
@@ -117,6 +121,11 @@
             <div class="meal-slider-container" id="manual-search-slider"></div>
         </section>
 
+        <section id="spoonacular-results-container" class="category-showcase hidden">
+            <h2 class="category-title">Spoonacular Search Results 🔍</h2>
+            <div class="meal-slider-container" id="spoonacular-results-slider"></div>
+        </section>
+
         <!-- Seasonal Recipes Section -->
         <section class="category-showcase seasonal-section">
             <h2 class="category-title" id="seasonal-title">🍂 Autumn Favorites</h2>
@@ -154,6 +163,21 @@
             <div class="meal-slider-container" id="dessert-slider"></div>
         </section>
 
+        <section class="category-showcase">
+            <h2 class="category-title">🇯🇵 Japanese Cuisine</h2>
+            <div class="meal-slider-container" id="japanese-slider"></div>
+        </section>
+
+        <section class="category-showcase">
+            <h2 class="category-title">🇮🇳 Indian Cuisine</h2>
+            <div class="meal-slider-container" id="indian-slider"></div>
+        </section>
+
+        <section class="category-showcase">
+            <h2 class="category-title">🇲🇽 Mexican Cuisine</h2>
+            <div class="meal-slider-container" id="mexican-slider"></div>
+        </section>
+
         <div class="meal-grid hidden">
         </div>
 
@@ -175,6 +199,11 @@
         <div class="modal-content" id="modal-content">
         </div>
     </div>
+
+    <section class="category-showcase" id="cocktail-section">
+        <h2 class="category-title">🍹 Cocktails &amp; Drinks</h2>
+        <div class="meal-slider-container" id="cocktail-slider"></div>
+    </section>
 
     <section class="testimonials-section">
         <h2 class="testimonials-title">What Our Home Cooks Are Saying</h2>
@@ -412,6 +441,8 @@
     <script type="module" src="JS/bookmarks.js"></script>
     <script type="module" src="JS/app.js"></script>
     <script src="JS/chatbot.js"></script>
+    <script type="module" src="JS/cocktail.js"></script>
+    <script type="module" src="JS/spoonacular.js"></script>
 
     </div>
 </body>
