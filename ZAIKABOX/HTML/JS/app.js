@@ -3,6 +3,7 @@ import { authGuard } from './auth-guard.js';
 import { adminAuth } from './admin-auth.js';
 import { dietaryPreference } from './dietary-preference.js';
 import { openRecipeView, normalizeMealDBRecipe } from './recipe-modal.js';
+import { searchSpoonacular, createSpoonacularCard } from './spoonacular.js';
 // Uncomment the line below for Firebase debugging
 // import { testFirebaseConnection } from './firebase-test.js';
 // import './debug-bookmarks.js';
@@ -16,7 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchValueSelect = document.getElementById('search-value');
     const searchValueContainer = document.getElementById('filter-value-container');
     const randomMealBtn = document.getElementById('single-random-meal');
-    
+
     // New sections
     const seasonalSlider = document.getElementById('seasonal-slider');
     const seasonalTitle = document.getElementById('seasonal-title');
@@ -41,14 +42,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const profileBtn = document.getElementById('profile-btn');
     const unifiedSearchInput = document.getElementById('unified-search-input');
     const unifiedSearchBtn = document.getElementById('unified-search-btn');
-    const spoonacularResultsContainer = document.getElementById('spoonacular-results-container');
-    const spoonacularResultsSlider = document.getElementById('spoonacular-results-slider');
+    const unifiedSearchClear = document.getElementById('unified-search-clear');
+    const searchResultsTitle = document.getElementById('search-results-title');
+    const searchResultsCount = document.getElementById('search-results-count');
+    const clearSearchBtn = document.getElementById('clear-search-btn');
+    const pantryResultsTitle = document.getElementById('pantry-results-title');
+    const pantryResultsCount = document.getElementById('pantry-results-count');
+    const clearPantryResultsBtn = document.getElementById('clear-pantry-results-btn');
+    const scrollTopBtn = document.getElementById('scroll-top-btn');
 
 
     // --- State ---
     const API_BASE_URL = 'https://www.themealdb.com/api/json/v1/1/';
-    const SPOON_API_KEY = 'bda44531c6624863b3587ccfbcf3c093';
-    const SPOON_BASE_URL = 'https://api.spoonacular.com';
     let sliderIntervals = new Map();
     let pantryIngredients = [];
 
@@ -100,23 +105,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const loadSeasonalContent = async () => {
         const season = getCurrentSeason();
         const seasonData = getSeasonalData(season);
-        
+
         // Update title and styling
         seasonalTitle.textContent = seasonData.title;
         const seasonalSection = document.querySelector('.seasonal-section');
         seasonalSection.className = `category-showcase seasonal-section ${seasonData.className}`;
-        
+
         showSkeletonLoader(seasonalSlider);
-        
+
         try {
             // Get recipes from seasonal categories
-            const categoryPromises = seasonData.categories.map(category => 
+            const categoryPromises = seasonData.categories.map(category =>
                 fetch(`${API_BASE_URL}filter.php?c=${category}`).then(res => res.json())
             );
-            
+
             const results = await Promise.all(categoryPromises);
             const allMeals = results.flatMap(result => result.meals || []);
-            
+
             if (allMeals.length > 0) {
                 const shuffledMeals = shuffleArray(allMeals).slice(0, 15);
                 displayInfiniteSlider(shuffledMeals, seasonalSlider);
@@ -129,17 +134,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const loadTrendingContent = async () => {
         showSkeletonLoader(trendingSlider);
-        
+
         try {
             // Simulate trending by mixing popular categories
             const trendingCategories = ['Chicken', 'Pasta', 'Dessert'];
-            const categoryPromises = trendingCategories.map(category => 
+            const categoryPromises = trendingCategories.map(category =>
                 fetch(`${API_BASE_URL}filter.php?c=${category}`).then(res => res.json())
             );
-            
+
             const results = await Promise.all(categoryPromises);
             const allMeals = results.flatMap(result => result.meals || []);
-            
+
             if (allMeals.length > 0) {
                 // Simulate "trending" by taking random popular recipes
                 const trendingMeals = shuffleArray(allMeals).slice(0, 20);
@@ -170,14 +175,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const showSkeletonLoader = (container, count = 6) => {
         container.innerHTML = '';
         container.classList.remove('loaded');
-        
+
         const skeletonContainer = document.createElement('div');
         skeletonContainer.className = 'skeleton-container';
-        
+
         for (let i = 0; i < count; i++) {
             skeletonContainer.appendChild(createSkeletonCard());
         }
-        
+
         container.appendChild(skeletonContainer);
         container.style.opacity = '1'; // Show skeleton immediately
     };
@@ -205,9 +210,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const mealCard = document.createElement('div');
         mealCard.className = 'meal-card';
         mealCard.dataset.mealId = meal.idMeal;
-        
+
         const trendingBadge = isTrending ? '<div class="trending-badge">🔥 Trending</div>' : '';
-        
+
         mealCard.innerHTML = `
             <img src="${meal.strMealThumb}" alt="${meal.strMeal}" class="meal-card-background" loading="lazy">
             ${trendingBadge}
@@ -233,12 +238,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const bookmarkBtn = mealCard.querySelector('.bookmark-btn');
         bookmarkBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            
+
             // Disable button during operation
             bookmarkBtn.disabled = true;
             const originalHTML = bookmarkBtn.innerHTML;
             bookmarkBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
-            
+
             try {
                 if (bookmarkManager.isBookmarked(meal.idMeal)) {
                     await bookmarkManager.removeBookmark(meal.idMeal);
@@ -262,15 +267,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const displayRecipesInSlider = (meals, container) => {
         // Apply dietary filter
         const filteredMeals = dietaryPreference.filterRecipesByPreference(meals);
-        
+
         // Clear skeleton and prepare for content
         container.innerHTML = '';
         container.classList.remove('loaded');
-        
+
         filteredMeals.forEach(meal => {
             container.appendChild(createMealCard(meal));
         });
-        
+
         // Show the container smoothly after content is loaded
         setTimeout(() => {
             container.classList.add('loaded');
@@ -280,20 +285,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const displayInfiniteSlider = (meals, container) => {
         // Apply dietary filter
         const filteredMeals = dietaryPreference.filterRecipesByPreference(meals);
-        
+
         // Clear skeleton and prepare for content
         container.innerHTML = '';
         container.classList.remove('loaded');
-        
+
         const fragment = document.createDocumentFragment();
         filteredMeals.forEach(meal => {
             fragment.appendChild(createMealCard(meal));
         });
-        
+
         // Add the content and duplicate it for infinite scroll
         container.appendChild(fragment.cloneNode(true));
         container.prepend(fragment);
-        
+
         // Show the container smoothly after content is loaded
         setTimeout(() => {
             container.classList.add('loaded');
@@ -304,16 +309,16 @@ document.addEventListener('DOMContentLoaded', () => {
         // Clear skeleton and prepare for content
         container.innerHTML = '';
         container.classList.remove('loaded');
-        
+
         const fragment = document.createDocumentFragment();
         meals.forEach(meal => {
             fragment.appendChild(createMealCard(meal, true)); // true for trending badge
         });
-        
+
         // Add the content and duplicate it for infinite scroll
         container.appendChild(fragment.cloneNode(true));
         container.prepend(fragment);
-        
+
         // Show the container smoothly after content is loaded
         setTimeout(() => {
             container.classList.add('loaded');
@@ -360,6 +365,137 @@ document.addEventListener('DOMContentLoaded', () => {
         randomMealContainer.classList.add('hidden');
     };
 
+    const escapeHtml = (value) => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const updateResultsCountPill = (countEl, total) => {
+        if (!countEl) return;
+        if (total > 0) {
+            countEl.textContent = `${total} recipe${total === 1 ? '' : 's'}`;
+            countEl.classList.remove('hidden');
+        } else {
+            countEl.textContent = '';
+            countEl.classList.add('hidden');
+        }
+    };
+
+    const renderEmptySearchState = (slider, queryLabel, quotaNote = '') => {
+        const suggestions = ['Pasta', 'Chicken Curry', 'Tacos', 'Paneer', 'Ramen', 'Chocolate Cake'];
+        slider.innerHTML = `
+            <div class="search-empty-state">
+                <div class="search-empty-icon"><i class="fa fa-search"></i></div>
+                <h3>No recipes found for "${escapeHtml(queryLabel)}"</h3>
+                <p>${quotaNote || 'Try a different dish name, ingredient, or pick a popular search below:'}</p>
+                <div class="search-suggestion-chips">
+                    ${suggestions.map(s => `<button type="button" class="suggestion-chip" data-term="${s}">${s}</button>`).join('')}
+                </div>
+            </div>
+        `;
+        slider.querySelectorAll('.suggestion-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                unifiedSearchInput.value = chip.dataset.term;
+                if (unifiedSearchClear) unifiedSearchClear.classList.remove('hidden');
+                handleUnifiedSearch();
+            });
+        });
+        slider.classList.add('loaded');
+        slider.style.opacity = '1';
+    };
+
+    const mapFilterToSpoonacularParams = (type, value) => {
+        if (type === 'a') return { cuisine: value, number: 15 };
+        if (type === 'i') return { includeIngredients: value, number: 15 };
+        if (type === 'c') {
+            const lower = value.toLowerCase();
+            if (lower === 'vegetarian') return { diet: 'vegetarian', number: 15 };
+            if (lower === 'vegan') return { diet: 'vegan', number: 15 };
+            if (lower === 'dessert') return { type: 'dessert', number: 15 };
+            if (lower === 'breakfast') return { type: 'breakfast', number: 15 };
+            if (lower === 'side') return { type: 'side dish', number: 15 };
+            if (lower === 'starter') return { type: 'appetizer', number: 15 };
+            return { query: value, number: 15 };
+        }
+        return { query: value, number: 15 };
+    };
+
+    const fetchSpoonacularWithPref = async (params, fallbackParams = null) => {
+        const queryParams = { ...params };
+        const pref = dietaryPreference.userPreference;
+        if ((pref === 'vegetarian' || pref === 'vegan') && !queryParams.diet) {
+            queryParams.diet = pref;
+        }
+
+        let results = await searchSpoonacular(queryParams);
+        if (results.length === 0 && fallbackParams) {
+            const fbParams = { ...fallbackParams };
+            if ((pref === 'vegetarian' || pref === 'vegan') && !fbParams.diet) {
+                fbParams.diet = pref;
+            }
+            results = await searchSpoonacular(fbParams);
+        }
+        return results;
+    };
+
+    const renderCombinedResults = async ({
+        queryLabel,
+        titleText,
+        container,
+        slider,
+        titleEl,
+        countEl,
+        mealDbPromise,
+        spoonParams,
+        spoonFallback = null
+    }) => {
+        allSliders.forEach(stopSliderAnimation);
+        hideAllDynamicSections();
+        toggleLoader(true);
+
+        if (titleEl) titleEl.textContent = titleText;
+        updateResultsCountPill(countEl, 0);
+        showSkeletonLoader(slider, 8);
+        container.classList.remove('hidden');
+        container.scrollIntoView({ behavior: 'smooth' });
+
+        const [mealOutcome, spoonOutcome] = await Promise.allSettled([
+            mealDbPromise,
+            fetchSpoonacularWithPref(spoonParams, spoonFallback)
+        ]);
+
+        toggleLoader(false);
+
+        const rawMeals = mealOutcome.status === 'fulfilled' && Array.isArray(mealOutcome.value) ? mealOutcome.value : [];
+        const filteredMeals = dietaryPreference.filterRecipesByPreference(rawMeals);
+        const mealCards = filteredMeals.map(meal => createMealCard(meal));
+
+        const spoonList = spoonOutcome.status === 'fulfilled' && Array.isArray(spoonOutcome.value) ? spoonOutcome.value : [];
+        const spoonCards = spoonList.map(recipe => createSpoonacularCard(recipe));
+
+        // Combine results seamlessly into one unified list
+        const combinedCards = [];
+        const maxLen = Math.max(mealCards.length, spoonCards.length);
+        for (let i = 0; i < maxLen; i++) {
+            if (i < mealCards.length) combinedCards.push(mealCards[i]);
+            if (i < spoonCards.length) combinedCards.push(spoonCards[i]);
+        }
+
+        if (combinedCards.length > 0) {
+            slider.closest('.slider-viewport')?.classList.remove('is-empty');
+            slider.innerHTML = '';
+            slider.classList.remove('loaded');
+            combinedCards.forEach(card => slider.appendChild(card));
+            slider.scrollLeft = 0;
+            setTimeout(() => slider.classList.add('loaded'), 80);
+            updateResultsCountPill(countEl, combinedCards.length);
+        } else {
+            slider.closest('.slider-viewport')?.classList.add('is-empty');
+            renderEmptySearchState(slider, queryLabel);
+        }
+    };
+
     const fetchAndPopulateFilterOptions = async (type) => {
         toggleLoader(true);
         try {
@@ -384,35 +520,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // --- MODIFIED: Manual search now populates its own slider ---
+    // --- Unified Filter Search (MealDB + Spoonacular combined) ---
     const handleSearch = async (type, value) => {
-        allSliders.forEach(stopSliderAnimation);
-        hideAllDynamicSections();
-        toggleLoader(true);
+        const spoonParams = mapFilterToSpoonacularParams(type, value);
+        const spoonFallback = type === 'a' ? { query: value, number: 15 } : null;
 
-        // Show skeleton loader while searching
-        showSkeletonLoader(manualSearchSlider, 8);
-        manualSearchContainer.classList.remove('hidden');
-        manualSearchContainer.scrollIntoView({ behavior: 'smooth' });
-
-        try {
-            const response = await fetch(`${API_BASE_URL}filter.php?${type}=${value}`);
-            const data = await response.json();
-
-            if (data.meals) {
-                // Randomize search results to show variety
-                const shuffledMeals = shuffleArray(data.meals);
-                displayRecipesInSlider(shuffledMeals, manualSearchSlider);
-            } else {
-                manualSearchSlider.innerHTML = `<p class="error-message">No recipes found for "${value}".</p>`;
-                manualSearchSlider.style.opacity = '1';
-            }
-        } catch (error) { 
-            console.error('Error fetching search results:', error);
-            manualSearchSlider.innerHTML = `<p class="error-message">Error loading recipes. Please try again.</p>`;
-            manualSearchSlider.style.opacity = '1';
-        }
-        finally { toggleLoader(false); }
+        await renderCombinedResults({
+            queryLabel: value,
+            titleText: `Results for "${value}" 🔎`,
+            container: manualSearchContainer,
+            slider: manualSearchSlider,
+            titleEl: searchResultsTitle,
+            countEl: searchResultsCount,
+            mealDbPromise: fetch(`${API_BASE_URL}filter.php?${type}=${encodeURIComponent(value)}`)
+                .then(r => r.json())
+                .then(data => (data.meals ? shuffleArray(data.meals) : [])),
+            spoonParams,
+            spoonFallback
+        });
     };
 
     // --- MODIFIED: Random meal now uses the new featured section ---
@@ -476,16 +601,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchByPantryIngredients = async () => {
         if (pantryIngredients.length === 0) return;
         closePantryModal();
-        hideAllDynamicSections();
-        toggleLoader(true);
 
-        // Show skeleton loader while searching
-        showSkeletonLoader(pantryResultsSlider, 8);
-        pantryResultsContainer.classList.remove('hidden');
-        pantryResultsContainer.scrollIntoView({ behavior: 'smooth' });
-
-        try {
-            const recipePromises = pantryIngredients.map(ing => fetch(`${API_BASE_URL}filter.php?i=${ing}`).then(res => res.json()));
+        const label = pantryIngredients.join(', ');
+        const mealDbPromise = (async () => {
+            const recipePromises = pantryIngredients.map(ing =>
+                fetch(`${API_BASE_URL}filter.php?i=${encodeURIComponent(ing)}`).then(res => res.json())
+            );
             const results = await Promise.all(recipePromises);
 
             const mealMap = new Map();
@@ -499,116 +620,67 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             const sortedMeals = Array.from(mealMap.values()).sort((a, b) => b.count - a.count).map(item => item.meal);
+            if (sortedMeals.length === 0) return [];
 
-            if (sortedMeals.length > 0) {
-                // For pantry results, we keep the sorting by ingredient match count
-                // but add slight randomization within same-count groups
-                const groupedByCount = {};
-                sortedMeals.forEach(meal => {
-                    const count = mealMap.get(meal.idMeal).count;
-                    if (!groupedByCount[count]) groupedByCount[count] = [];
-                    groupedByCount[count].push(meal);
-                });
-                
-                // Shuffle within each count group, then flatten
-                const finalMeals = Object.keys(groupedByCount)
-                    .sort((a, b) => b - a) // Sort by count descending
-                    .flatMap(count => shuffleArray(groupedByCount[count]));
-                
-                displayRecipesInSlider(finalMeals, pantryResultsSlider);
-            } else {
-                pantryResultsSlider.innerHTML = '<p class="error-message">No recipes found with that combination of ingredients.</p>';
-                pantryResultsSlider.style.opacity = '1';
+            const groupedByCount = {};
+            sortedMeals.forEach(meal => {
+                const count = mealMap.get(meal.idMeal).count;
+                if (!groupedByCount[count]) groupedByCount[count] = [];
+                groupedByCount[count].push(meal);
+            });
+
+            return Object.keys(groupedByCount)
+                .sort((a, b) => b - a)
+                .flatMap(count => shuffleArray(groupedByCount[count]));
+        })();
+
+        await renderCombinedResults({
+            queryLabel: label,
+            titleText: `Your Suggested Recipes 🧑‍🍳`,
+            container: pantryResultsContainer,
+            slider: pantryResultsSlider,
+            titleEl: pantryResultsTitle,
+            countEl: pantryResultsCount,
+            mealDbPromise,
+            spoonParams: {
+                includeIngredients: pantryIngredients.join(','),
+                sort: 'max-used-ingredients',
+                number: 15
             }
-        } catch (error) { 
-            console.error('Error fetching pantry recipes:', error);
-            pantryResultsSlider.innerHTML = '<p class="error-message">Error loading recipes. Please try again.</p>';
-            pantryResultsSlider.style.opacity = '1';
-        }
-        finally { toggleLoader(false); }
+        });
     };
 
-    // --- Unified Search (MealDB + Spoonacular) ---
+    // --- Unified Search (MealDB + Spoonacular combined) ---
     const handleUnifiedSearch = async () => {
         const term = unifiedSearchInput.value.trim();
         if (!term) return;
 
-        allSliders.forEach(stopSliderAnimation);
-        hideAllDynamicSections();
-        toggleLoader(true);
+        const mealDbPromise = (async () => {
+            const byName = await fetch(`${API_BASE_URL}search.php?s=${encodeURIComponent(term)}`).then(r => r.json());
+            if (byName.meals) return shuffleArray(byName.meals);
+            // Fallback to ingredient or area filter when name search has no matches
+            const byIng = await fetch(`${API_BASE_URL}filter.php?i=${encodeURIComponent(term)}`).then(r => r.json());
+            if (byIng.meals) return shuffleArray(byIng.meals);
+            const byArea = await fetch(`${API_BASE_URL}filter.php?a=${encodeURIComponent(term)}`).then(r => r.json());
+            return byArea.meals ? shuffleArray(byArea.meals) : [];
+        })();
 
-        // Show MealDB results section with skeleton
-        showSkeletonLoader(manualSearchSlider, 8);
-        manualSearchContainer.classList.remove('hidden');
-        manualSearchContainer.scrollIntoView({ behavior: 'smooth' });
-
-        // Show Spoonacular results section with skeleton
-        if (spoonacularResultsContainer && spoonacularResultsSlider) {
-            showSkeletonLoader(spoonacularResultsSlider, 8);
-            spoonacularResultsContainer.classList.remove('hidden');
-        }
-
-        // Run both searches concurrently
-        const [mealResult, spoonResult] = await Promise.allSettled([
-            fetch(`${API_BASE_URL}search.php?s=${encodeURIComponent(term)}`).then(r => r.json()),
-            fetch(`${SPOON_BASE_URL}/recipes/complexSearch?query=${encodeURIComponent(term)}&number=15&apiKey=${SPOON_API_KEY}`)
-                .then(r => r.json())
-                .then(data => {
-                    const results = data.results || [];
-                    // Upgrade to high-quality images
-                    return results.map(r => ({
-                        ...r,
-                        image: r.image ? r.image.replace('-312x231.', '-636x393.') : r.image
-                    }));
-                })
-        ]);
-
-        toggleLoader(false);
-
-        // Populate MealDB results
-        if (mealResult.status === 'fulfilled' && mealResult.value.meals) {
-            const shuffled = shuffleArray(mealResult.value.meals);
-            displayRecipesInSlider(shuffled, manualSearchSlider);
-        } else {
-            manualSearchSlider.innerHTML = `<p class="error-message">No MealDB results for "${term}".</p>`;
-            manualSearchSlider.style.opacity = '1';
-        }
-
-        // Populate Spoonacular results
-        if (spoonacularResultsContainer && spoonacularResultsSlider) {
-            if (spoonResult.status === 'fulfilled' && spoonResult.value.length > 0) {
-                spoonacularResultsSlider.innerHTML = '';
-                spoonResult.value.forEach(recipe => {
-                    const card = document.createElement('div');
-                    card.className = 'meal-card';
-                    card.dataset.spoonacularId = String(recipe.id);
-                    card.innerHTML = `
-                        <img src="${recipe.image}" alt="${recipe.title}" class="meal-card-background" loading="lazy">
-                        <div class="meal-card-overlay">
-                            <div class="meal-card-info">
-                                <h3 class="meal-card-title">${recipe.title}</h3>
-                                <span class="meal-card-cta">View Recipe</span>
-                            </div>
-                        </div>
-                    `;
-                    card.addEventListener('click', () => {
-                        // Dispatch a custom event that spoonacular.js listens to
-                        document.dispatchEvent(new CustomEvent('openSpoonacularRecipe', { detail: { id: recipe.id } }));
-                    });
-                    spoonacularResultsSlider.appendChild(card);
-                });
-                setTimeout(() => spoonacularResultsSlider.classList.add('loaded'), 100);
-            } else {
-                spoonacularResultsSlider.innerHTML = `<p class="error-message">No Spoonacular results for "${term}".</p>`;
-                spoonacularResultsSlider.style.opacity = '1';
-            }
-        }
+        await renderCombinedResults({
+            queryLabel: term,
+            titleText: `Search Results for "${term}" 🔍`,
+            container: manualSearchContainer,
+            slider: manualSearchSlider,
+            titleEl: searchResultsTitle,
+            countEl: searchResultsCount,
+            mealDbPromise,
+            spoonParams: { query: term, number: 15 }
+        });
     };
 
     // --- Event Listeners & Initial Load ---
     const initializePage = async () => {
         toggleLoader(true);
-        
+
         const sectionsToLoad = [
             { query: 'Pasta', elementId: 'pasta-slider' },
             { query: 'Seafood', elementId: 'seafood-slider' },
@@ -623,7 +695,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (container) showSkeletonLoader(container);
         });
         showSkeletonLoader(sliderContainer);
-        
+
         // Load new sections
         loadSeasonalContent();
         loadTrendingContent();
@@ -639,7 +711,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const shuffledMeals = shuffleArray(data.meals);
                     displayInfiniteSlider(shuffledMeals, container);
                 }
-            } catch (error) { 
+            } catch (error) {
                 console.error(`Error fetching ${query}:`, error);
                 // Show container even if there's an error to prevent it from staying hidden
                 container.classList.add('loaded');
@@ -648,14 +720,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Load all sections in parallel
         const sectionPromises = sectionsToLoad.map(fetchSection);
-        
+
         // Load random meals for the main slider
         const randomMealsPromise = (async () => {
             try {
                 const randomMealsPromises = Array.from({ length: 25 }, () => fetch(`${API_BASE_URL}random.php`).then(res => res.json()));
                 const results = await Promise.all(randomMealsPromises);
                 const allMeals = results.map(result => result.meals[0]).filter(Boolean);
-                
+
                 // Remove duplicates by meal ID and take first 20
                 const uniqueMeals = [];
                 const seenIds = new Set();
@@ -666,7 +738,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (uniqueMeals.length >= 20) break;
                     }
                 }
-                
+
                 displayInfiniteSlider(uniqueMeals, sliderContainer);
             } catch (error) {
                 console.error('Error fetching random meals:', error);
@@ -680,7 +752,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // Start animations after a delay to ensure sliders are loaded
         setTimeout(() => {
             allSliders.forEach(slider => {
-                if (slider.id !== 'pantry-results-slider' && slider.id !== 'manual-search-slider') {
+                if (
+                    slider.id !== 'pantry-results-slider' &&
+                    slider.id !== 'manual-search-slider'
+                ) {
                     startSliderAnimation(slider);
                 }
             });
@@ -711,11 +786,92 @@ document.addEventListener('DOMContentLoaded', () => {
         slider.addEventListener('mouseleave', () => startSliderAnimation(slider));
     });
 
+    // Add left/right arrow controls to every slider for smooth manual browsing
+    const initSliderNavControls = () => {
+        allSliders.forEach(slider => {
+            if (slider.parentElement?.classList.contains('slider-viewport')) return;
+
+            const viewport = document.createElement('div');
+            viewport.className = 'slider-viewport';
+            slider.parentNode.insertBefore(viewport, slider);
+            viewport.appendChild(slider);
+
+            const prevBtn = document.createElement('button');
+            prevBtn.type = 'button';
+            prevBtn.className = 'slider-nav-btn prev';
+            prevBtn.setAttribute('aria-label', 'Scroll recipes left');
+            prevBtn.innerHTML = '<i class="fa fa-chevron-left"></i>';
+
+            const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.className = 'slider-nav-btn next';
+            nextBtn.setAttribute('aria-label', 'Scroll recipes right');
+            nextBtn.innerHTML = '<i class="fa fa-chevron-right"></i>';
+
+            prevBtn.addEventListener('click', () => {
+                stopSliderAnimation(slider);
+                slider.scrollBy({ left: -580, behavior: 'smooth' });
+            });
+
+            nextBtn.addEventListener('click', () => {
+                stopSliderAnimation(slider);
+                slider.scrollBy({ left: 580, behavior: 'smooth' });
+            });
+
+            viewport.appendChild(prevBtn);
+            viewport.appendChild(nextBtn);
+        });
+    };
+
+    initSliderNavControls();
+
     randomMealBtn.addEventListener('click', handleRandomMeal);
     unifiedSearchBtn.addEventListener('click', handleUnifiedSearch);
     unifiedSearchInput.addEventListener('keypress', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); handleUnifiedSearch(); }
     });
+    if (unifiedSearchClear) {
+        unifiedSearchInput.addEventListener('input', () => {
+            unifiedSearchClear.classList.toggle('hidden', unifiedSearchInput.value.trim().length === 0);
+        });
+        unifiedSearchClear.addEventListener('click', () => {
+            unifiedSearchInput.value = '';
+            unifiedSearchClear.classList.add('hidden');
+            unifiedSearchInput.focus();
+        });
+    }
+    if (clearSearchBtn) {
+        clearSearchBtn.addEventListener('click', () => {
+            manualSearchContainer.classList.add('hidden');
+            unifiedSearchInput.value = '';
+            if (unifiedSearchClear) unifiedSearchClear.classList.add('hidden');
+            searchTypeSelect.value = '';
+            searchValueContainer.classList.add('hidden');
+            allSliders.forEach(slider => {
+                if (slider.id !== 'pantry-results-slider' && slider.id !== 'manual-search-slider') {
+                    startSliderAnimation(slider);
+                }
+            });
+        });
+    }
+    if (clearPantryResultsBtn) {
+        clearPantryResultsBtn.addEventListener('click', () => {
+            pantryResultsContainer.classList.add('hidden');
+            allSliders.forEach(slider => {
+                if (slider.id !== 'pantry-results-slider' && slider.id !== 'manual-search-slider') {
+                    startSliderAnimation(slider);
+                }
+            });
+        });
+    }
+    if (scrollTopBtn) {
+        window.addEventListener('scroll', () => {
+            scrollTopBtn.classList.toggle('visible', window.scrollY > 450);
+        }, { passive: true });
+        scrollTopBtn.addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    }
     pantrySearchBtn.addEventListener('click', openPantryModal);
     closePantryModalBtn.addEventListener('click', closePantryModal);
     addIngredientBtn.addEventListener('click', addIngredient);

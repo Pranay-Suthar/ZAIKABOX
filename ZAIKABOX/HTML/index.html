@@ -68,6 +68,7 @@
             <button id="pantry-search-btn"><i class="fa fa-shopping-basket"></i> What's in my Fridge</button>
             <div class="unified-search-wrapper">
                 <input type="text" id="unified-search-input" placeholder="Search all recipes..." />
+                <button type="button" id="unified-search-clear" class="unified-search-clear hidden" aria-label="Clear search">&times;</button>
                 <button id="unified-search-btn"><i class="fa fa-search"></i></button>
             </div>
             <div class="filter-step">
@@ -105,25 +106,36 @@
     </div>
 
     <main class="main-content">
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--warm">
             <h2 class="category-title">What's Cooking Today? 🍳</h2>
             <div class="meal-slider-container" id="random-slider">
             </div>
         </section>
 
         <section class="category-showcase hidden" id="pantry-results-container">
-            <h2 class="category-title">Your Suggested Recipes 🧑‍🍳</h2>
+            <div class="results-section-header">
+                <h2 class="category-title" id="pantry-results-title">Your Suggested Recipes 🧑‍🍳</h2>
+                <div class="results-controls">
+                    <span class="results-count-pill hidden" id="pantry-results-count"></span>
+                    <button type="button" class="clear-results-btn" id="clear-pantry-results-btn">
+                        <i class="fa fa-times"></i> Clear
+                    </button>
+                </div>
+            </div>
             <div class="meal-slider-container" id="pantry-results-slider"></div>
         </section>
 
         <section class="category-showcase hidden" id="manual-search-container">
-            <h2 class="category-title">Your Search Results 🔎</h2>
+            <div class="results-section-header">
+                <h2 class="category-title" id="search-results-title">Search Results 🔍</h2>
+                <div class="results-controls">
+                    <span class="results-count-pill hidden" id="search-results-count"></span>
+                    <button type="button" class="clear-results-btn" id="clear-search-btn">
+                        <i class="fa fa-times"></i> Clear
+                    </button>
+                </div>
+            </div>
             <div class="meal-slider-container" id="manual-search-slider"></div>
-        </section>
-
-        <section id="spoonacular-results-container" class="category-showcase hidden">
-            <h2 class="category-title">Spoonacular Search Results 🔍</h2>
-            <div class="meal-slider-container" id="spoonacular-results-slider"></div>
         </section>
 
         <!-- Seasonal Recipes Section -->
@@ -138,42 +150,42 @@
             <div class="meal-slider-container" id="trending-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--amber">
             <h2 class="category-title">Perfect Pastas</h2>
             <div class="meal-slider-container" id="pasta-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--rose">
             <h2 class="category-title">Classic Chicken Dishes</h2>
             <div class="meal-slider-container" id="chicken-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--sage">
             <h2 class="category-title">Vibrant Veggie Dishes</h2>
             <div class="meal-slider-container" id="vegetarian-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--ocean">
             <h2 class="category-title">Fresh Seafood</h2>
             <div class="meal-slider-container" id="seafood-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--berry">
             <h2 class="category-title">Delicious Desserts</h2>
             <div class="meal-slider-container" id="dessert-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--sakura">
             <h2 class="category-title">🇯🇵 Japanese Cuisine</h2>
             <div class="meal-slider-container" id="japanese-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--saffron">
             <h2 class="category-title">🇮🇳 Indian Cuisine</h2>
             <div class="meal-slider-container" id="indian-slider"></div>
         </section>
 
-        <section class="category-showcase">
+        <section class="category-showcase slider-band slider-band--agave">
             <h2 class="category-title">🇲🇽 Mexican Cuisine</h2>
             <div class="meal-slider-container" id="mexican-slider"></div>
         </section>
@@ -200,10 +212,14 @@
         </div>
     </div>
 
-    <section class="category-showcase" id="cocktail-section">
+    <section class="category-showcase slider-band slider-band--twilight" id="cocktail-section">
         <h2 class="category-title">🍹 Cocktails &amp; Drinks</h2>
         <div class="meal-slider-container" id="cocktail-slider"></div>
     </section>
+
+    <button type="button" class="scroll-top-btn" id="scroll-top-btn" aria-label="Back to top" title="Back to top">
+        <i class="fa fa-arrow-up"></i>
+    </button>
 
     <section class="testimonials-section">
         <h2 class="testimonials-title">What Our Home Cooks Are Saying</h2>

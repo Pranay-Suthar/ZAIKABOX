@@ -50,12 +50,18 @@ function writeCache(key, value) {
  */
 async function fetchComplexSearch(params) {
     const url = new URL(`${BASE_URL}/recipes/complexSearch`);
-    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') {
+            url.searchParams.set(k, v);
+        }
+    });
     url.searchParams.set('apiKey', API_KEY);
 
     const response = await fetch(url.toString());
     if (!response.ok) {
-        throw new Error(`Spoonacular complexSearch failed: ${response.status} ${response.statusText}`);
+        const err = new Error(`Spoonacular complexSearch failed: ${response.status} ${response.statusText}`);
+        err.status = response.status;
+        throw err;
     }
     const data = await response.json();
     const results = data.results || [];
@@ -64,6 +70,26 @@ async function fetchComplexSearch(params) {
         ...r,
         image: r.image ? r.image.replace('-312x231.', '-636x393.') : r.image
     }));
+}
+
+/**
+ * Cached Spoonacular complexSearch helper for use by search & filters.
+ */
+export async function searchSpoonacular(params) {
+    const normalized = Object.keys(params)
+        .filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '')
+        .sort()
+        .map(k => `${k}=${params[k]}`)
+        .join('&');
+    const cacheKey = `spoon_search_${normalized}`;
+    const cached = readCache(cacheKey);
+    if (cached) return cached;
+
+    const results = await fetchComplexSearch(params);
+    if (results.length > 0) {
+        writeCache(cacheKey, results);
+    }
+    return results;
 }
 
 /**
@@ -85,11 +111,12 @@ async function fetchRecipeDetail(id) {
  * Create a .meal-card DOM element for a Spoonacular recipe.
  * Accepts { id, title, image }.
  */
-function createSpoonacularCard(recipe) {
+export function createSpoonacularCard(recipe) {
     const { id, title, image } = recipe;
     const card = document.createElement('div');
     card.className = 'meal-card';
     card.dataset.spoonacularId = String(id);
+    card.dataset.source = 'spoonacular';
 
     card.innerHTML = `
         <img src="${image}" alt="${title}" class="meal-card-background" loading="lazy">
@@ -133,11 +160,15 @@ function populateCuisineSlider(results, container) {
 /**
  * Populate the search results slider — single pass, no duplication.
  */
-function populateResultsSlider(results, container) {
+export function populateResultsSlider(results, container) {
     container.innerHTML = '';
+    container.classList.remove('loaded');
     results.forEach(recipe => {
         container.appendChild(createSpoonacularCard(recipe));
     });
+    setTimeout(() => {
+        container.classList.add('loaded');
+    }, 100);
 }
 
 // --- 6. Modal Renderer ---
